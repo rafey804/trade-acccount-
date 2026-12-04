@@ -66,13 +66,17 @@ function MiniChartComponent() {
   ];
 
   return (
-    <div className="card h-full min-h-[400px] flex flex-col p-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+    <div className="cyber-card hud-corners h-[450px] flex flex-col !p-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
         <div>
-          <h2 className="text-sm font-bold tracking-tight" style={{ color: 'var(--fg)' }}>Live Chart</h2>
-          <p className="text-[11px] mt-0.5" style={{ color: 'var(--fg-3)' }}>{displaySymbol} / 15m</p>
+          <h2 className="text-xs font-mono font-bold uppercase tracking-widest" style={{ color: 'var(--cyber-cyan)' }}>
+            LIVE TERMINAL CHART
+          </h2>
+          <p className="text-[11px] font-mono mt-0.5" style={{ color: 'var(--fg-3)' }}>
+            {displaySymbol} / 15M
+          </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {symbolsList.map((symObj) => {
             const sym = symObj.id;
             const label = symObj.label;
@@ -81,11 +85,11 @@ function MiniChartComponent() {
               <button
                 key={sym}
                 onClick={() => setSymbol(sym)}
-                className="px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-all cursor-pointer"
                 style={{
-                  background: isActive ? 'var(--gold-dim)' : 'var(--surface-2)',
-                  color: isActive ? 'var(--gold)' : 'var(--fg-2)',
-                  border: `1px solid ${isActive ? 'var(--gold-border)' : 'var(--border)'}`,
+                  background: isActive ? 'var(--cyber-cyan-dim)' : 'var(--surface-2)',
+                  color: isActive ? 'var(--cyber-cyan)' : 'var(--fg-2)',
+                  border: `1px solid ${isActive ? 'rgba(0, 240, 255, 0.35)' : 'var(--border)'}`,
                 }}
               >
                 {label}

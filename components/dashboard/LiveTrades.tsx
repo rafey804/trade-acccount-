@@ -1,8 +1,12 @@
 'use client';
 
+// =============================================================================
+// LiveTrades — Cyberpunk HUD Live MT5 Open Positions Monitor
+// =============================================================================
+
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { TrendingUp, TrendingDown, Wifi, WifiOff, RefreshCw } from 'lucide-react';
+import { TrendingUp, TrendingDown, Wifi, WifiOff, RefreshCw, Terminal } from 'lucide-react';
 
 type LivePosition = {
   id: string;
@@ -44,7 +48,6 @@ export default function LiveTrades() {
 
   useEffect(() => {
     fetchPositions();
-    // Refresh every 5 seconds for near real-time updates
     const interval = setInterval(fetchPositions, 5000);
     return () => clearInterval(interval);
   }, []);
@@ -60,44 +63,65 @@ export default function LiveTrades() {
   };
 
   return (
-    <div className="card p-5">
+    <div className="cyber-card hud-corners">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-3">
-          <div className="relative">
-            <div className="w-2.5 h-2.5 rounded-full" style={{ background: positions.length > 0 ? 'var(--profit)' : 'var(--fg-3)' }} />
+          <div className="relative flex items-center justify-center w-7 h-7 rounded-lg" style={{ background: 'var(--cyber-cyan-dim)' }}>
+            <Terminal size={14} style={{ color: 'var(--cyber-cyan)' }} />
             {positions.length > 0 && (
-              <div className="absolute inset-0 w-2.5 h-2.5 rounded-full animate-ping" style={{ background: 'var(--profit)', opacity: 0.4 }} />
+              <span
+                className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full animate-ping"
+                style={{ background: 'var(--profit)' }}
+              />
             )}
           </div>
           <div>
-            <h2 className="text-sm font-bold" style={{ color: 'var(--fg)' }}>
-              Live Open Trades
+            <h2 className="text-xs font-mono font-bold uppercase tracking-widest" style={{ color: 'var(--cyber-cyan)' }}>
+              LIVE POSITIONS // MT5 STREAM
             </h2>
-            <p className="text-[10px]" style={{ color: 'var(--fg-3)' }}>
-              {isLive ? `Updates every 5s • Last: ${lastUpdate?.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'MT5 EA not connected'}
+            <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--fg-3)' }}>
+              {isLive
+                ? `POLLING 5S • LAST SYNC ${lastUpdate?.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+                : 'MT5 EA OFFLINE'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          {isLive ? (
-            <Wifi size={14} style={{ color: 'var(--profit)' }} />
-          ) : (
-            <WifiOff size={14} style={{ color: 'var(--fg-3)' }} />
-          )}
-          <button onClick={fetchPositions} className="p-1.5 rounded-lg transition-colors" style={{ background: 'var(--surface-2)' }}>
-            <RefreshCw size={12} style={{ color: 'var(--fg-3)' }} />
+
+        <div className="flex items-center gap-2.5">
+          <span
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold"
+            style={{
+              background: isLive ? 'var(--profit-dim)' : 'var(--surface-2)',
+              color: isLive ? 'var(--profit)' : 'var(--fg-3)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            {isLive ? <Wifi size={12} /> : <WifiOff size={12} />}
+            {isLive ? 'ONLINE' : 'OFFLINE'}
+          </span>
+
+          <button
+            onClick={fetchPositions}
+            className="p-2 rounded-lg transition-colors cursor-pointer"
+            style={{ background: 'var(--surface-2)', border: '1px solid var(--cyber-border)' }}
+            aria-label="Refresh live positions"
+          >
+            <RefreshCw size={12} style={{ color: 'var(--cyber-cyan)' }} />
           </button>
+
           {positions.length > 0 && (
             <div
-              className="px-3 py-1 rounded-lg text-xs font-bold font-mono"
+              className="px-3 py-1 rounded-lg text-xs font-black font-mono"
               style={{
                 background: totalFloating >= 0 ? 'var(--profit-dim)' : 'var(--loss-dim)',
                 color: totalFloating >= 0 ? 'var(--profit)' : 'var(--loss)',
-                border: `1px solid ${totalFloating >= 0 ? 'var(--profit)' : 'var(--loss)'}22`,
+                border: `1px solid ${totalFloating >= 0 ? 'var(--profit)' : 'var(--loss)'}44`,
+                boxShadow: `0 0 14px ${totalFloating >= 0 ? 'var(--profit-dim)' : 'var(--loss-dim)'}`,
               }}
             >
-              {totalFloating >= 0 ? '+' : ''}{totalFloating.toFixed(2)} USD
+              {totalFloating >= 0 ? '+' : ''}
+              {totalFloating.toFixed(2)} USD
             </div>
           )}
         </div>
@@ -106,21 +130,28 @@ export default function LiveTrades() {
       {/* Content */}
       {loading ? (
         <div className="space-y-2">
-          {[1, 2].map(i => <div key={i} className="h-14 rounded-xl animate-shimmer" />)}
+          {[1, 2].map((i) => (
+            <div key={i} className="h-14 rounded-xl animate-shimmer" />
+          ))}
         </div>
       ) : positions.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-8 text-center">
-          <div className="text-3xl mb-2">💤</div>
-          <p className="text-sm font-medium" style={{ color: 'var(--fg-2)' }}>No open trades</p>
-          <p className="text-xs mt-1" style={{ color: 'var(--fg-3)' }}>
-            {isLive ? 'No positions currently open in MT5' : 'MT5 EA is not running. Open MT5 and run the EA.'}
+        <div
+          className="flex flex-col items-center justify-center py-8 px-4 text-center rounded-xl"
+          style={{ background: 'var(--surface-2)', border: '1px dashed var(--cyber-border)' }}
+        >
+          <p className="text-xs font-mono font-bold uppercase tracking-widest" style={{ color: 'var(--fg-2)' }}>
+            NO ACTIVE POSITIONS
+          </p>
+          <p className="text-[11px] font-mono mt-1" style={{ color: 'var(--fg-3)' }}>
+            {isLive
+              ? 'Radar clear — zero open trades in MT5.'
+              : 'Launch MT5 and attach TCC_Exness_AutoSync.ex5 to stream live positions.'}
           </p>
         </div>
       ) : (
         <AnimatePresence>
           <div className="space-y-2">
             {positions.map((pos) => {
-              const pips = Math.abs(pos.current_price - pos.open_price);
               const isProfit = pos.floating_pnl >= 0;
 
               return (
@@ -129,27 +160,41 @@ export default function LiveTrades() {
                   initial={{ opacity: 0, y: -8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: 20 }}
-                  className="flex items-center justify-between p-3 rounded-xl"
+                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl transition-all"
                   style={{
-                    background: isProfit ? 'rgba(34, 197, 94, 0.05)' : 'rgba(239, 68, 68, 0.05)',
-                    border: `1px solid ${isProfit ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)'}`,
+                    background: isProfit ? 'rgba(0, 230, 118, 0.06)' : 'rgba(255, 59, 92, 0.06)',
+                    border: `1px solid ${isProfit ? 'rgba(0, 230, 118, 0.22)' : 'rgba(255, 59, 92, 0.22)'}`,
                   }}
                 >
                   {/* Left: Symbol + Direction */}
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                       style={{ background: pos.direction === 'Long' ? 'var(--profit-dim)' : 'var(--loss-dim)' }}
                     >
-                      {pos.direction === 'Long'
-                        ? <TrendingUp size={14} style={{ color: 'var(--profit)' }} />
-                        : <TrendingDown size={14} style={{ color: 'var(--loss)' }} />
-                      }
+                      {pos.direction === 'Long' ? (
+                        <TrendingUp size={15} style={{ color: 'var(--profit)' }} />
+                      ) : (
+                        <TrendingDown size={15} style={{ color: 'var(--loss)' }} />
+                      )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold truncate max-w-[80px] sm:max-w-full" style={{ color: 'var(--fg)' }}>{pos.symbol}</p>
-                      <p className="text-[10px] font-mono whitespace-nowrap" style={{ color: 'var(--fg-3)' }}>
-                        {pos.direction} · {pos.volume} lots
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-black font-mono truncate" style={{ color: 'var(--fg)' }}>
+                          {pos.symbol}
+                        </p>
+                        <span
+                          className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded uppercase"
+                          style={{
+                            background: pos.direction === 'Long' ? 'var(--profit-dim)' : 'var(--loss-dim)',
+                            color: pos.direction === 'Long' ? 'var(--profit)' : 'var(--loss)',
+                          }}
+                        >
+                          {pos.direction}
+                        </span>
+                      </div>
+                      <p className="text-[10px] font-mono whitespace-nowrap mt-0.5" style={{ color: 'var(--fg-3)' }}>
+                        {pos.volume} lots • #{pos.ticket}
                       </p>
                     </div>
                   </div>
@@ -157,44 +202,41 @@ export default function LiveTrades() {
                   {/* Mid: Prices */}
                   <div className="text-center hidden sm:block">
                     <p className="text-[10px] font-mono" style={{ color: 'var(--fg-3)' }}>
-                      Entry: {pos.open_price.toFixed(pos.symbol.includes('JPY') ? 3 : 5)}
+                      ENTRY: {pos.open_price.toFixed(pos.symbol.includes('JPY') ? 3 : 5)}
                     </p>
-                    <p className="text-[10px] font-mono" style={{ color: 'var(--fg-2)' }}>
-                      Now: {pos.current_price.toFixed(pos.symbol.includes('JPY') ? 3 : 5)}
+                    <p className="text-[10px] font-mono font-bold" style={{ color: 'var(--cyber-cyan)' }}>
+                      MARK: {pos.current_price.toFixed(pos.symbol.includes('JPY') ? 3 : 5)}
                     </p>
                   </div>
 
                   {/* Mid: Time */}
                   <div className="text-center hidden md:block">
-                    <p className="text-[10px]" style={{ color: 'var(--fg-3)' }}>{formatDate(pos.open_time)}</p>
-                    <p className="text-[10px] font-mono" style={{ color: 'var(--fg-3)' }}>{formatTime(pos.open_time)}</p>
+                    <p className="text-[10px] font-mono" style={{ color: 'var(--fg-3)' }}>
+                      {formatDate(pos.open_time)}
+                    </p>
+                    <p className="text-[10px] font-mono" style={{ color: 'var(--fg-2)' }}>
+                      {formatTime(pos.open_time)}
+                    </p>
                   </div>
 
                   {/* Right: PnL */}
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <p
-                      className="text-sm font-bold font-mono"
+                      className="text-sm font-black font-mono"
                       style={{ color: isProfit ? 'var(--profit)' : 'var(--loss)' }}
                     >
-                      {isProfit ? '+' : ''}{pos.floating_pnl.toFixed(2)}
+                      {isProfit ? '+' : ''}
+                      {pos.floating_pnl.toFixed(2)}
                     </p>
-                    <p className="text-[10px]" style={{ color: 'var(--fg-3)' }}>USD float</p>
+                    <p className="text-[9px] font-mono uppercase" style={{ color: 'var(--fg-3)' }}>
+                      USD FLOAT
+                    </p>
                   </div>
                 </motion.div>
               );
             })}
           </div>
         </AnimatePresence>
-      )}
-
-      {/* MT5 Setup Hint */}
-      {!isLive && (
-        <div className="mt-4 p-3 rounded-lg text-xs" style={{ background: 'var(--gold-dim)', borderColor: 'var(--gold-border)', border: '1px solid var(--gold-border)' }}>
-          <p className="font-bold mb-1" style={{ color: 'var(--gold)' }}>⚡ Connect MT5</p>
-          <p style={{ color: 'var(--fg-2)' }}>
-            Run the <strong>TCC_Exness_AutoSync.ex5</strong> EA on any MT5 chart to see live trades here.
-          </p>
-        </div>
       )}
     </div>
   );

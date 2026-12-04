@@ -13,71 +13,73 @@
   --font-mono: var(--font-geist-mono);
 }
 
-/* ─── Dark Mode (default) ───────────────────────────────────────────────────── */
+/* ─── Dark Mode (default) — Cyberpunk Dark HUD ────────────────────────────── */
 :root,
 [data-theme="dark"] {
-  --bg:            #0A0A0F;
-  --bg-secondary:  #0F0F17;
-  --surface:       #13131C;
-  --surface-2:     #1A1A26;
-  --border:        rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  --bg:            #05070D;
+  --bg-secondary:  #080C16;
+  --surface:       rgba(11, 16, 28, 0.74);
+  --surface-solid: #0B101C;
+  --surface-2:     rgba(17, 25, 42, 0.72);
+  --border:        rgba(0, 240, 255, 0.13);
+  --border-strong: rgba(0, 240, 255, 0.30);
 
-  /* Primary text — bright white for dark backgrounds */
-  --fg:            #F0EFE9;
-  --fg-2:          #A1A8B4;
-  --fg-3:          #5A6270;
+  /* Primary text — crisp HUD white */
+  --fg:            #EEF6FF;
+  --fg-2:          #94A8C4;
+  --fg-3:          #52647F;
 
-  --gold:          #E8B84B;
-  --gold-dim:      rgba(232, 184, 75, 0.12);
-  --gold-border:   rgba(232, 184, 75, 0.22);
+  --gold:          #F5B041;
+  --gold-dim:      rgba(245, 176, 65, 0.12);
+  --gold-border:   rgba(245, 176, 65, 0.28);
 
-  --profit:        #22C55E;
-  --profit-dim:    rgba(34, 197, 94, 0.12);
-  --loss:          #EF4444;
-  --loss-dim:      rgba(239, 68, 68, 0.12);
-  --danger:        #EF4444;
+  --profit:        #00E676;
+  --profit-dim:    rgba(0, 230, 118, 0.12);
+  --loss:          #FF3B5C;
+  --loss-dim:      rgba(255, 59, 92, 0.12);
+  --danger:        #FF3B5C;
   --warning:       #F59E0B;
   --warning-dim:   rgba(245, 158, 11, 0.12);
-  --info:          #60A5FA;
-  --info-dim:      rgba(96, 165, 250, 0.12);
+  --info:          #00F0FF;
+  --info-dim:      rgba(0, 240, 255, 0.12);
 
-  --shadow-card:   0 1px 3px rgba(0,0,0,0.6), 0 8px 24px rgba(0,0,0,0.35);
-  --shadow-hover:  0 1px 3px rgba(0,0,0,0.6), 0 16px 48px rgba(0,0,0,0.45);
+  --shadow-card:   0 4px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(0, 240, 255, 0.08);
+  --shadow-hover:  0 12px 40px rgba(0, 0, 0, 0.65), 0 0 26px rgba(0, 240, 255, 0.14), inset 0 1px 0 rgba(0, 240, 255, 0.18);
 
   color-scheme: dark;
 }
 
 /* ─── Light Mode ────────────────────────────────────────────────────────────── */
 [data-theme="light"] {
-  --bg:            #F0EFF9;
-  --bg-secondary:  #E8E7F3;
-  --surface:       #FFFFFF;
-  --surface-2:     #F4F3FC;
-  --border:        rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.16);
+  --bg:            #EDF2F7;
+  --bg-secondary:  #E2E8F0;
+  --surface:       rgba(255, 255, 255, 0.85);
+  --surface-solid: #FFFFFF;
+  --surface-2:     rgba(241, 245, 249, 0.9);
+  --border:        rgba(8, 145, 178, 0.16);
+  --border-strong: rgba(8, 145, 178, 0.34);
 
   /* Primary text — very dark for light backgrounds */
-  --fg:            #0F0E1A;
-  --fg-2:          #3D3B54;
-  --fg-3:          #7B788E;
+  --fg:            #0B1120;
+  --fg-2:          #334155;
+  --fg-3:          #64748B;
 
-  --gold:          #92400E;
-  --gold-dim:      rgba(146, 64, 14, 0.10);
-  --gold-border:   rgba(146, 64, 14, 0.20);
+  --gold:          #B45309;
+  --gold-dim:      rgba(180, 83, 9, 0.10);
+  --gold-border:   rgba(180, 83, 9, 0.24);
 
-  --profit:        #15803D;
-  --profit-dim:    rgba(21, 128, 61, 0.10);
-  --loss:          #B91C1C;
-  --loss-dim:      rgba(185, 28, 28, 0.10);
-  --danger:        #B91C1C;
-  --warning:       #B45309;
-  --warning-dim:   rgba(180, 83, 9, 0.10);
-  --info:          #1D4ED8;
-  --info-dim:      rgba(29, 78, 216, 0.10);
+  --profit:        #059669;
+  --profit-dim:    rgba(5, 150, 105, 0.10);
+  --loss:          #E11D48;
+  --loss-dim:      rgba(225, 29, 72, 0.10);
+  --danger:        #E11D48;
+  --warning:       #D97706;
+  --warning-dim:   rgba(217, 119, 6, 0.10);
+  --info:          #0891B2;
+  --info-dim:      rgba(8, 145, 178, 0.10);
 
-  --shadow-card:   0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.05);
-  --shadow-hover:  0 1px 3px rgba(0,0,0,0.08), 0 8px 32px rgba(0,0,0,0.08);
+  --shadow-card:   0 4px 20px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-hover:  0 10px 30px rgba(8, 145, 178, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 
   color-scheme: light;
 }
@@ -89,43 +91,38 @@ html { scroll-behavior: smooth; }
 
 body {
   background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(0, 240, 255, 0.08), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 88% 10%, rgba(224, 64, 251, 0.06), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(0, 240, 255, 0.04), transparent 60%);
+  background-attachment: fixed;
   color: var(--fg);
   font-family: var(--font-sans, system-ui, sans-serif);
   min-height: 100vh;
+  overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-/* ─── Card ──────────────────────────────────────────────────────────────────── */
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 1.5rem;
-  box-shadow: var(--shadow-card);
-  transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
-}
-
-.card:hover {
-  box-shadow: var(--shadow-hover);
-  border-color: var(--border-strong);
-  transform: translateY(-1px);
-}
-
-/* Alias for backwards compat */
+/* ─── Glassmorphism HUD Card ────────────────────────────────────────────────── */
+.card,
 .glass-card {
+  position: relative;
   background: var(--surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 1.5rem;
+  padding: 1.375rem;
   box-shadow: var(--shadow-card);
-  transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+  transition: box-shadow 0.28s ease, border-color 0.28s ease, transform 0.28s ease;
 }
 
+.card:hover,
 .glass-card:hover {
   box-shadow: var(--shadow-hover);
   border-color: var(--border-strong);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 
 /* ─── Typography helpers ─────────────────────────────────────────────────────  */
@@ -398,21 +395,21 @@ body {
 /* ─── Cyber Accent Variables ─────────────────────────────────────────────────  */
 :root,
 [data-theme="dark"] {
-  --cyber-cyan:        #06D6E0;
-  --cyber-cyan-dim:    rgba(6, 214, 224, 0.12);
-  --cyber-cyan-glow:   rgba(6, 214, 224, 0.35);
+  --cyber-cyan:        #00F0FF;
+  --cyber-cyan-dim:    rgba(0, 240, 255, 0.12);
+  --cyber-cyan-glow:   rgba(0, 240, 255, 0.42);
   --cyber-magenta:     #E040FB;
   --cyber-magenta-dim: rgba(224, 64, 251, 0.12);
-  --cyber-magenta-glow:rgba(224, 64, 251, 0.35);
+  --cyber-magenta-glow:rgba(224, 64, 251, 0.38);
   --cyber-blue:        #3B82F6;
-  --cyber-blue-dim:    rgba(59, 130, 246, 0.12);
-  --cyber-amber:       #F59E0B;
-  --cyber-amber-dim:   rgba(245, 158, 11, 0.12);
-  --cyber-emerald:     #10B981;
-  --cyber-rose:        #F43F5E;
-  --cyber-surface:     rgba(15, 15, 23, 0.65);
-  --cyber-border:      rgba(6, 214, 224, 0.10);
-  --cyber-grid-color:  rgba(6, 214, 224, 0.04);
+  --cyber-blue-dim:    rgba(59, 130, 246, 0.14);
+  --cyber-amber:       #F5B041;
+  --cyber-amber-dim:   rgba(245, 176, 65, 0.12);
+  --cyber-emerald:     #00E676;
+  --cyber-rose:        #FF3B5C;
+  --cyber-surface:     rgba(11, 16, 28, 0.72);
+  --cyber-border:      rgba(0, 240, 255, 0.16);
+  --cyber-grid-color:  rgba(0, 240, 255, 0.045);
 }
 
 [data-theme="light"] {
@@ -643,4 +640,103 @@ body {
 /* ─── Responsive cyber cards ─────────────────────────────────────────────────  */
 @media (max-width: 768px) {
   .cyber-card, .cyber-card-glow { padding: 1.125rem; border-radius: 14px; }
+}
+
+/* =============================================================================
+   HUD COMMAND CENTER UTILITIES
+   ============================================================================= */
+.hud-panel {
+  position: relative;
+  background: var(--cyber-surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--cyber-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+.hud-panel:hover {
+  border-color: rgba(0, 240, 255, 0.34);
+  box-shadow: var(--shadow-hover);
+}
+
+/* Corner HUD reticles */
+.hud-corners {
+  position: relative;
+}
+.hud-corners::before,
+.hud-corners::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 0.25s ease;
+}
+.hud-corners::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--cyber-cyan);
+  border-left: 2px solid var(--cyber-cyan);
+  border-top-left-radius: 6px;
+}
+.hud-corners::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--cyber-cyan);
+  border-right: 2px solid var(--cyber-cyan);
+  border-bottom-right-radius: 6px;
+}
+
+/* Radar Sweep Animation */
+@keyframes radar-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.animate-radar-spin {
+  animation: radar-spin 4.5s linear infinite;
+}
+
+.animate-radar-spin-slow {
+  animation: radar-spin 12s linear infinite;
+}
+
+/* Cyber Primary Button */
+.btn-cyber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1.15rem;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.16), rgba(59, 130, 246, 0.16));
+  color: var(--cyber-cyan);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 240, 255, 0.38);
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.14);
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+
+.btn-cyber:hover {
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.28), rgba(59, 130, 246, 0.28));
+  border-color: var(--cyber-cyan);
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.35);
+  transform: translateY(-1px);
+}
+
+.btn-cyber:active {
+  transform: translateY(0);
+}
+
+/* Neon Divider */
+.hud-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cyber-border), transparent);
 }

@@ -116,26 +116,55 @@ export default function Ticker() {
   const marqueeData = [...repeatedData, ...repeatedData];
 
   return (
-    <div className="w-full h-9 flex items-center relative z-40 select-none bg-[var(--surface-2)]">
-      <div className="animate-ticker">
-        {marqueeData.map((item, index) => (
-          <div key={index} className="flex items-center space-x-2 px-6 whitespace-nowrap">
-            <div 
-              className={`w-1.5 h-1.5 rounded-full ${item.isPositive ? 'bg-[var(--profit)]' : 'bg-[var(--loss)]'}`}
-              style={{ boxShadow: `0 0 6px ${item.isPositive ? 'var(--profit)' : 'var(--loss)'}` }}
-            ></div>
-            <span className="font-bold text-[var(--fg)] text-[0.8rem] tracking-wide">{item.symbol}</span>
-            <span className="text-[var(--fg-2)] text-[0.8rem] font-medium font-mono">
-              {item.price.toLocaleString('en-US', { 
-                minimumFractionDigits: item.price < 100 ? 3 : 2, 
-                maximumFractionDigits: item.price < 100 ? 3 : 2 
-              })}
-            </span>
-            <span className={`text-[0.8rem] font-bold font-mono ${item.isPositive ? 'text-[var(--profit)]' : 'text-[var(--loss)]'}`}>
-              {item.isPositive ? '+' : ''}{item.change.toFixed(2)}%
-            </span>
-          </div>
-        ))}
+    <div
+      className="w-full h-9 flex items-center relative z-30 select-none backdrop-blur-md overflow-hidden"
+      style={{ background: 'var(--cyber-surface)' }}
+    >
+      {/* Left HUD Status Pill */}
+      <div
+        className="hidden sm:flex items-center gap-1.5 px-3 h-full shrink-0 z-10 border-r"
+        style={{
+          background: 'var(--surface-solid)',
+          borderColor: 'var(--cyber-border)',
+        }}
+      >
+        <span
+          className="w-1.5 h-1.5 rounded-full animate-pulse-dot"
+          style={{ background: 'var(--cyber-cyan)', boxShadow: '0 0 8px var(--cyber-cyan)' }}
+        />
+        <span className="text-[10px] font-mono font-bold tracking-widest uppercase neon-text-cyan">
+          LIVE FEED
+        </span>
+      </div>
+
+      <div className="flex-1 overflow-hidden">
+        <div className="animate-ticker">
+          {marqueeData.map((item, index) => (
+            <div key={index} className="flex items-center space-x-2 px-5 whitespace-nowrap">
+              <div
+                className={`w-1.5 h-1.5 rounded-full ${item.isPositive ? 'bg-[var(--profit)]' : 'bg-[var(--loss)]'}`}
+                style={{ boxShadow: `0 0 6px ${item.isPositive ? 'var(--profit)' : 'var(--loss)'}` }}
+              />
+              <span className="font-bold text-[var(--fg)] text-xs tracking-wider">{item.symbol}</span>
+              <span className="text-[var(--fg-2)] text-xs font-medium font-mono">
+                {item.price.toLocaleString('en-US', {
+                  minimumFractionDigits: item.price < 100 ? 3 : 2,
+                  maximumFractionDigits: item.price < 100 ? 3 : 2,
+                })}
+              </span>
+              <span
+                className={`text-[11px] font-bold font-mono px-1.5 py-0.5 rounded ${
+                  item.isPositive ? 'text-[var(--profit)]' : 'text-[var(--loss)]'
+                }`}
+                style={{
+                  background: item.isPositive ? 'var(--profit-dim)' : 'var(--loss-dim)',
+                }}
+              >
+                {item.isPositive ? '+' : ''}{item.change.toFixed(2)}%
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

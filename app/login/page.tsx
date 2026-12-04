@@ -1,14 +1,14 @@
 'use client';
 
 // =============================================================================
-// Login Page — Premium glassmorphism login card
+// Login Page — Futuristic Cyberpunk HUD Access Terminal
 // =============================================================================
 
 import { useState, Suspense } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { TrendingUp, Lock, User, AlertCircle, Loader2 } from 'lucide-react';
+import { Cpu, Lock, User, AlertCircle, Loader2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 
 function LoginForm() {
   const router = useRouter();
@@ -17,6 +17,7 @@ function LoginForm() {
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -32,7 +33,7 @@ function LoginForm() {
     });
 
     if (result?.error) {
-      setError('Invalid credentials. Please try again.');
+      setError('Invalid credentials. Access denied.');
       setLoading(false);
     } else {
       router.push(callbackUrl);
@@ -40,83 +41,117 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden px-4"
-         data-theme="dark">
-      {/* Animated background gradient orbs */}
+    <div
+      className="min-h-screen flex items-center justify-center relative overflow-hidden px-4 py-10 cyber-grid-bg"
+      style={{ background: 'var(--bg)' }}
+      data-theme="dark"
+    >
+      {/* Ambient Cyberpunk Glow Orbs */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <motion.div
-          animate={{
-            x: [0, 50, -30, 0],
-            y: [0, -40, 20, 0],
-            scale: [1, 1.2, 0.9, 1],
-          }}
-          transition={{ duration: 20, repeat: Infinity, ease: 'linear' }}
-          className="absolute -top-32 -left-32 w-96 h-96 rounded-full
-                     bg-[var(--accent-blue)] opacity-[0.07] blur-[100px]"
+          animate={{ x: [0, 40, -25, 0], y: [0, -30, 20, 0], scale: [1, 1.15, 0.95, 1] }}
+          transition={{ duration: 18, repeat: Infinity, ease: 'linear' }}
+          className="absolute -top-32 -left-32 w-96 h-96 rounded-full blur-[120px]"
+          style={{ background: 'var(--cyber-cyan)', opacity: 0.12 }}
         />
         <motion.div
-          animate={{
-            x: [0, -60, 30, 0],
-            y: [0, 30, -50, 0],
-            scale: [1, 0.8, 1.1, 1],
-          }}
-          transition={{ duration: 25, repeat: Infinity, ease: 'linear' }}
-          className="absolute -bottom-32 -right-32 w-96 h-96 rounded-full
-                     bg-[var(--accent-gold)] opacity-[0.07] blur-[100px]"
+          animate={{ x: [0, -45, 25, 0], y: [0, 25, -40, 0], scale: [1, 0.9, 1.1, 1] }}
+          transition={{ duration: 22, repeat: Infinity, ease: 'linear' }}
+          className="absolute -bottom-32 -right-32 w-96 h-96 rounded-full blur-[120px]"
+          style={{ background: 'var(--cyber-magenta)', opacity: 0.10 }}
         />
       </div>
 
       <motion.div
-        initial={{ opacity: 0, y: 30, scale: 0.96 }}
+        initial={{ opacity: 0, y: 24, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] }}
-        className="w-full max-w-md"
+        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-md relative z-10"
       >
-        {/* Logo */}
-        <div className="flex flex-col items-center mb-8">
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: 0.2, type: 'spring', stiffness: 200 }}
-            className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[var(--accent-blue)] to-[var(--accent-gold)]
-                       flex items-center justify-center mb-4 shadow-lg"
+        {/* HUD Header Emblem */}
+        <div className="flex flex-col items-center mb-7 text-center">
+          <div className="relative mb-4">
+            {/* Rotating outer radar ring */}
+            <div
+              className="absolute -inset-2 rounded-full animate-radar-spin-slow pointer-events-none"
+              style={{
+                border: '1px dashed rgba(0, 240, 255, 0.35)',
+              }}
+            />
+            <motion.div
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.15, type: 'spring', stiffness: 220 }}
+              className="w-16 h-16 rounded-2xl flex items-center justify-center relative"
+              style={{
+                background: 'linear-gradient(135deg, var(--cyber-cyan-dim), var(--cyber-magenta-dim))',
+                border: '1px solid rgba(0, 240, 255, 0.45)',
+                boxShadow: '0 0 30px var(--cyber-cyan-dim)',
+              }}
+            >
+              <Cpu size={30} style={{ color: 'var(--cyber-cyan)' }} />
+            </motion.div>
+          </div>
+
+          <span
+            className="text-[10px] font-mono font-bold uppercase tracking-[0.25em] mb-1.5"
+            style={{ color: 'var(--cyber-cyan)' }}
           >
-            <TrendingUp size={32} className="text-white" />
-          </motion.div>
-          <h1 className="text-2xl font-bold text-[var(--foreground)]">Trader Command Center</h1>
-          <p className="text-sm text-[var(--muted-fg)] mt-1">Sign in to your dashboard</p>
+            EXNESS // TCC COMMAND v2.0
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight gradient-text-cyber">
+            TRADER COMMAND CENTER
+          </h1>
+          <p className="text-xs font-mono mt-1.5" style={{ color: 'var(--fg-3)' }}>
+            AUTHENTICATE TO INITIALIZE HUD TERMINAL
+          </p>
         </div>
 
-        {/* Login Card */}
-        <div className="glass-card glow-blue">
+        {/* Glassmorphism HUD Login Card */}
+        <div className="cyber-card-glow hud-corners cyber-scan-line !p-6 sm:!p-7">
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Error message */}
             {error && (
               <motion.div
-                initial={{ opacity: 0, y: -10 }}
+                initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm"
+                className="flex items-center gap-2.5 p-3 rounded-xl text-xs font-mono font-semibold"
+                style={{
+                  background: 'var(--loss-dim)',
+                  border: '1px solid rgba(255, 59, 92, 0.35)',
+                  color: 'var(--loss)',
+                }}
               >
-                <AlertCircle size={16} />
-                {error}
+                <AlertCircle size={15} className="shrink-0" />
+                <span>{error}</span>
               </motion.div>
             )}
 
             {/* Username */}
             <div>
-              <label className="block text-sm font-medium text-[var(--muted-fg)] mb-1.5">
-                Username
+              <label
+                htmlFor="login-username"
+                className="block text-[10px] font-mono font-bold uppercase tracking-widest mb-2"
+                style={{ color: 'var(--cyber-cyan)' }}
+              >
+                Operator ID
               </label>
-              <div className="relative">
-                <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-fg)]" />
+              <div className="relative flex items-center">
+                <User
+                  size={16}
+                  className="absolute left-3.5 pointer-events-none"
+                  style={{ color: 'var(--cyber-cyan)' }}
+                />
                 <input
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="form-input pl-10"
+                  className="form-input font-mono text-sm"
+                  style={{ paddingLeft: '2.65rem' }}
                   placeholder="Enter username"
                   required
                   autoFocus
+                  autoComplete="username"
                   id="login-username"
                 />
               </div>
@@ -124,20 +159,39 @@ function LoginForm() {
 
             {/* Password */}
             <div>
-              <label className="block text-sm font-medium text-[var(--muted-fg)] mb-1.5">
-                Password
+              <label
+                htmlFor="login-password"
+                className="block text-[10px] font-mono font-bold uppercase tracking-widest mb-2"
+                style={{ color: 'var(--cyber-cyan)' }}
+              >
+                Access Key
               </label>
-              <div className="relative">
-                <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-fg)]" />
+              <div className="relative flex items-center">
+                <Lock
+                  size={16}
+                  className="absolute left-3.5 pointer-events-none"
+                  style={{ color: 'var(--cyber-cyan)' }}
+                />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="form-input pl-10"
+                  className="form-input font-mono text-sm"
+                  style={{ paddingLeft: '2.65rem', paddingRight: '2.65rem' }}
                   placeholder="Enter password"
                   required
+                  autoComplete="current-password"
                   id="login-password"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 p-1 rounded-md transition-colors cursor-pointer"
+                  style={{ color: 'var(--fg-3)' }}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
               </div>
             </div>
 
@@ -145,24 +199,27 @@ function LoginForm() {
             <button
               type="submit"
               disabled={loading}
-              className="btn-primary w-full py-3"
+              className="btn-cyber w-full !py-3 !text-xs justify-center"
               id="login-submit"
             >
               {loading ? (
                 <>
-                  <Loader2 size={18} className="animate-spin" />
-                  Signing in...
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>VERIFYING CREDENTIALS...</span>
                 </>
               ) : (
-                'Sign In'
+                <>
+                  <ShieldCheck size={16} />
+                  <span>INITIALIZE SESSION</span>
+                </>
               )}
             </button>
           </form>
         </div>
 
         {/* Security note */}
-        <p className="text-center text-xs text-[var(--muted-fg)] mt-6 opacity-60">
-          Protected single-user dashboard. Not for public access.
+        <p className="text-center text-[10px] font-mono uppercase tracking-widest mt-6" style={{ color: 'var(--fg-3)' }}>
+          ENCRYPTED SINGLE-OPERATOR TERMINAL // PRIVATE ACCESS ONLY
         </p>
       </motion.div>
     </div>
@@ -171,7 +228,16 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#0a0a0a] text-white">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div
+          className="min-h-screen flex items-center justify-center font-mono text-xs uppercase tracking-widest"
+          style={{ background: '#05070D', color: '#00F0FF' }}
+        >
+          LOADING HUD TERMINAL...
+        </div>
+      }
+    >
       <LoginForm />
     </Suspense>
   );
