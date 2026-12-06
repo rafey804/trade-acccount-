@@ -207,37 +207,59 @@ function serializeEditorToMarkdown(root: HTMLElement): { markdown: string; plain
   };
 }
 
-// ── Image Upload + Compact Fallback Compression ───────────────────────────────
+// ── Image Upload + Bulletproof Compression Fallback ───────────────────────────
 
-async function compressImageToDataUrl(file: File, maxWidth = 1100, quality = 0.78): Promise<string> {
+function fileToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Canvas unavailable'));
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/webp', quality));
-      };
-      img.onerror = () => reject(new Error('Invalid image'));
-      img.src = reader.result as string;
-    };
-    reader.onerror = () => reject(new Error('File read failed'));
-    reader.readAsDataURL(file);
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('FileReader failed'));
+    reader.readAsDataURL(blob);
   });
 }
 
+async function compressImageToDataUrl(blob: Blob, maxWidth = 1100, quality = 0.78): Promise<string> {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const img = new window.Image();
+      img.onload = () => {
+        try {
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return reject(new Error('Canvas context unavailable'));
+          ctx.drawImage(img, 0, 0, w, h);
+          const webp = canvas.toDataURL('image/webp', quality);
+          resolve(webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', quality));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error('Image decode failed'));
+      img.src = objectUrl;
+    });
+    return dataUrl;
+  } catch {
+    return fileToDataUrl(blob);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 async function uploadNoteImage(file: File): Promise<string> {
+  // Read bytes first so clipboard/drag-drop handles never expire across awaits
+  const bytes = await file.arrayBuffer();
+  const mime = file.type && file.type.startsWith('image/') ? file.type : 'image/png';
+  const safeFile = new File([bytes], file.name || `chart-${Date.now()}.png`, { type: mime });
+
   try {
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', safeFile);
     const res = await fetch('/api/screenshots', { method: 'POST', body: formData });
     if (res.ok) {
       const data = await res.json();
@@ -246,7 +268,7 @@ async function uploadNoteImage(file: File): Promise<string> {
   } catch {
     // Fallback below
   }
-  return compressImageToDataUrl(file);
+  return compressImageToDataUrl(safeFile);
 }
 
 // ── Color Palette ─────────────────────────────────────────────────────────────
@@ -617,19 +639,26 @@ function NoteModal({
   };
 
   const handleImageFiles = async (files: FileList | File[]) => {
-    const valid = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    const valid = Array.from(files).filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(f.name));
     if (valid.length === 0) return;
 
     saveSelection();
     setUploadingImg(true);
     setError('');
     try {
-      for (const file of valid.slice(0, 6)) {
+      // Snapshot all files synchronously before any async network calls
+      const buffered = await Promise.all(
+        valid.slice(0, 6).map(async (f) => {
+          const buf = await f.arrayBuffer();
+          return new File([buf], f.name || `chart-${Date.now()}.png`, { type: f.type || 'image/png' });
+        })
+      );
+      for (const file of buffered) {
         const url = await uploadNoteImage(file);
         insertInlineImage(url);
       }
-    } catch {
-      setError('Could not process one or more images.');
+    } catch (err) {
+      setError(err instanceof Error ? `Image error: ${err.message}` : 'Could not process one or more images.');
     } finally {
       setUploadingImg(false);
     }
@@ -637,15 +666,24 @@ function NoteModal({
 
   // Direct Ctrl+V Clipboard Image Paste right at cursor line
   const handlePaste = async (e: React.ClipboardEvent) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
+    const dt = e.clipboardData;
+    if (!dt) return;
 
     const imageFiles: File[] = [];
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (item.type.startsWith('image/')) {
-        const file = item.getAsFile();
-        if (file) imageFiles.push(file);
+    if (dt.items) {
+      for (let i = 0; i < dt.items.length; i++) {
+        const item = dt.items[i];
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) imageFiles.push(file);
+        }
+      }
+    }
+    if (imageFiles.length === 0 && dt.files && dt.files.length > 0) {
+      for (let i = 0; i < dt.files.length; i++) {
+        if (dt.files[i].type.startsWith('image/')) {
+          imageFiles.push(dt.files[i]);
+        }
       }
     }
 
@@ -655,9 +693,21 @@ function NoteModal({
       return;
     }
 
+    // Check if clipboard HTML has an <img> tag (e.g., copied image from a web page)
+    const html = dt.getData('text/html');
+    if (html) {
+      const imgMatch = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+      if (imgMatch && imgMatch[1]) {
+        e.preventDefault();
+        saveSelection();
+        insertInlineImage(imgMatch[1]);
+        return;
+      }
+    }
+
     // Plain text paste so external formatting doesn't pollute HUD theme
     if (e.target === editorRef.current || editorRef.current?.contains(e.target as Node)) {
-      const text = e.clipboardData.getData('text/plain');
+      const text = dt.getData('text/plain');
       if (text) {
         e.preventDefault();
         insertNodeAtCursor(document.createTextNode(text));
