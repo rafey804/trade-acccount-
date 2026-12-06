@@ -1,10 +1,10 @@
 'use client';
 
 // =============================================================================
-// Notes Page — Cyberpunk HUD Intel Vault
-// Features: Clipboard Ctrl+V image paste, drag & drop / file upload,
-// compact image thumbnails + full-screen Lightbox, trading templates,
-// quick-insert toolbar, tag filters, pin, export .md, aligned HUD grid
+// Notes Page — Cyberpunk HUD Intel Vault (Large Inline Rich Document Editor)
+// Features: Large readable editor modal, inline Ctrl+V image paste at exact
+// cursor line, drag & drop / file upload, compact inline images + zoom Lightbox,
+// trading templates, quick-insert toolbar, tag filters, pin, export .md
 // =============================================================================
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -46,30 +46,165 @@ interface Note {
   tags: string[];
 }
 
-// ── Image Serialization Helpers (zero DB migration needed) ────────────────────
+// ── Content / Inline Image Parsers (zero DB migration needed) ─────────────────
 
-const IMAGE_MARKER_REGEX = /\n*<!--tcc_images:(\[[\s\S]*?\])-->\s*$/;
+const LEGACY_IMAGE_MARKER_REGEX = /\n*<!--tcc_images:(\[[\s\S]*?\])-->\s*$/;
+const INLINE_MD_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g;
 
-function parseNoteContent(raw: string): { text: string; images: string[] } {
-  if (!raw) return { text: '', images: [] };
-  const match = raw.match(IMAGE_MARKER_REGEX);
-  if (!match) return { text: raw, images: [] };
-  try {
-    const images = JSON.parse(match[1]);
-    const text = raw.replace(IMAGE_MARKER_REGEX, '').trimEnd();
-    return {
-      text,
-      images: Array.isArray(images) ? images.filter((u) => typeof u === 'string') : [],
-    };
-  } catch {
-    return { text: raw, images: [] };
-  }
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-function serializeNoteContent(text: string, images: string[]): string {
-  const cleanText = text.trim();
-  if (!images || images.length === 0) return cleanText;
-  return `${cleanText}\n\n<!--tcc_images:${JSON.stringify(images)}-->`;
+function buildInlineImgHtml(url: string): string {
+  const safeUrl = escapeHtml(url);
+  return `<span class="tcc-inline-img-wrap" contenteditable="false" data-img-url="${safeUrl}"><img src="${safeUrl}" alt="Chart" /><button type="button" class="tcc-inline-img-del" title="Remove image">×</button></span>`;
+}
+
+/**
+ * Parses stored note.content (supports both inline `![chart](url)` and legacy
+ * `<!--tcc_images:[...]-->`) into clean card preview text + image list.
+ */
+function parseNoteSummary(raw: string): { text: string; images: string[] } {
+  if (!raw) return { text: '', images: [] };
+
+  let working = raw;
+  const images: string[] = [];
+
+  // Extract inline markdown images
+  working = working.replace(INLINE_MD_IMAGE_REGEX, (_, url: string) => {
+    if (url) images.push(url);
+    return '';
+  });
+
+  // Extract legacy footer images if any
+  const legacyMatch = working.match(LEGACY_IMAGE_MARKER_REGEX);
+  if (legacyMatch) {
+    try {
+      const parsed = JSON.parse(legacyMatch[1]);
+      if (Array.isArray(parsed)) {
+        for (const u of parsed) {
+          if (typeof u === 'string' && !images.includes(u)) images.push(u);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    working = working.replace(LEGACY_IMAGE_MARKER_REGEX, '');
+  }
+
+  return {
+    text: working.replace(/\n{3,}/g, '\n\n').trim(),
+    images,
+  };
+}
+
+/**
+ * Converts stored note.content into HTML for the contentEditable inline editor.
+ */
+function contentToEditorHtml(raw: string): string {
+  if (!raw) return '';
+
+  let working = raw;
+  const legacyImages: string[] = [];
+
+  const legacyMatch = working.match(LEGACY_IMAGE_MARKER_REGEX);
+  if (legacyMatch) {
+    try {
+      const parsed = JSON.parse(legacyMatch[1]);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((u) => typeof u === 'string' && legacyImages.push(u));
+      }
+    } catch {
+      /* ignore */
+    }
+    working = working.replace(LEGACY_IMAGE_MARKER_REGEX, '').trimEnd();
+  }
+
+  // Split by inline markdown image tokens while preserving text
+  const parts: string[] = [];
+  let lastIndex = 0;
+  const regex = new RegExp(INLINE_MD_IMAGE_REGEX.source, 'g');
+  let m: RegExpExecArray | null;
+
+  while ((m = regex.exec(working)) !== null) {
+    if (m.index > lastIndex) {
+      parts.push(escapeHtml(working.slice(lastIndex, m.index)).replace(/\n/g, '<br>'));
+    }
+    parts.push(buildInlineImgHtml(m[1]));
+    lastIndex = m.index + m[0].length;
+  }
+
+  if (lastIndex < working.length) {
+    parts.push(escapeHtml(working.slice(lastIndex)).replace(/\n/g, '<br>'));
+  }
+
+  for (const url of legacyImages) {
+    parts.push('<br>', buildInlineImgHtml(url));
+  }
+
+  return parts.join('');
+}
+
+/**
+ * Walks the contentEditable DOM and serializes text + inline images to Markdown.
+ */
+function serializeEditorToMarkdown(root: HTMLElement): { markdown: string; plainText: string; imageCount: number } {
+  let out = '';
+  let plain = '';
+  let imageCount = 0;
+
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const txt = node.textContent || '';
+      out += txt;
+      plain += txt;
+      return;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as HTMLElement;
+
+    if (el.classList.contains('tcc-inline-img-wrap')) {
+      const url = el.getAttribute('data-img-url') || el.querySelector('img')?.getAttribute('src') || '';
+      if (url) {
+        imageCount++;
+        const needsLeadingNewline = out.length > 0 && !out.endsWith('\n');
+        out += `${needsLeadingNewline ? '\n' : ''}![chart](${url})\n`;
+      }
+      return;
+    }
+
+    if (el.tagName === 'BR') {
+      out += '\n';
+      plain += '\n';
+      return;
+    }
+
+    const isBlock = ['DIV', 'P', 'LI'].includes(el.tagName);
+    if (isBlock && out.length > 0 && !out.endsWith('\n')) {
+      out += '\n';
+      plain += '\n';
+    }
+
+    el.childNodes.forEach(walk);
+
+    if (isBlock && !out.endsWith('\n')) {
+      out += '\n';
+      plain += '\n';
+    }
+  };
+
+  root.childNodes.forEach(walk);
+
+  return {
+    markdown: out.replace(/\n{3,}/g, '\n\n').trim(),
+    plainText: plain.trim(),
+    imageCount,
+  };
 }
 
 // ── Image Upload + Compact Fallback Compression ───────────────────────────────
@@ -100,7 +235,6 @@ async function compressImageToDataUrl(file: File, maxWidth = 1100, quality = 0.7
 }
 
 async function uploadNoteImage(file: File): Promise<string> {
-  // Try Supabase /api/screenshots first
   try {
     const formData = new FormData();
     formData.append('file', file);
@@ -112,7 +246,6 @@ async function uploadNoteImage(file: File): Promise<string> {
   } catch {
     // Fallback below
   }
-  // Fallback: compact WebP DataURL so paste/upload always works
   return compressImageToDataUrl(file);
 }
 
@@ -222,7 +355,7 @@ function NoteCard({
   onZoomImage: (url: string) => void;
 }) {
   const cs = getColorStyle(note.color);
-  const { text, images } = useMemo(() => parseNoteContent(note.content), [note.content]);
+  const { text, images } = useMemo(() => parseNoteSummary(note.content), [note.content]);
 
   return (
     <motion.div
@@ -239,7 +372,6 @@ function NoteCard({
       }}
       id={`note-card-${note.id}`}
     >
-      {/* Top Accent Strip */}
       <div
         className="absolute top-0 left-6 right-6 h-[2px] rounded-full opacity-75"
         style={{ background: `linear-gradient(90deg, transparent, ${cs.dot}, transparent)` }}
@@ -297,7 +429,7 @@ function NoteCard({
           {text}
         </p>
 
-        {/* Compact Image Thumbnails (never oversized!) */}
+        {/* Compact Image Thumbnails */}
         {images.length > 0 && (
           <div className="flex items-center gap-2 mb-3.5 overflow-hidden">
             {images.slice(0, 3).map((imgUrl, idx) => (
@@ -364,7 +496,7 @@ function NoteCard({
           </span>
           {images.length > 0 && (
             <span style={{ color: 'var(--cyber-cyan)' }}>
-              {images.length} IMG{images.length > 1 ? 'S' : ''}
+              {images.length} CHART{images.length > 1 ? 'S' : ''}
             </span>
           )}
         </div>
@@ -373,7 +505,7 @@ function NoteCard({
   );
 }
 
-// ── Note Editor Modal ─────────────────────────────────────────────────────────
+// ── Large Inline Rich Note Editor Modal ───────────────────────────────────────
 
 function NoteModal({
   note,
@@ -393,11 +525,7 @@ function NoteModal({
   }) => Promise<void>;
   onZoomImage: (url: string) => void;
 }) {
-  const parsed = useMemo(() => parseNoteContent(note?.content || ''), [note?.content]);
-
   const [title, setTitle] = useState(note?.title || '');
-  const [content, setContent] = useState(parsed.text);
-  const [images, setImages] = useState<string[]>(parsed.images);
   const [color, setColor] = useState(note?.color || 'default');
   const [pinned, setPinned] = useState(note?.pinned || false);
   const [tags, setTags] = useState<string[]>(note?.tags || []);
@@ -407,23 +535,99 @@ function NoteModal({
   const [isDragging, setIsDragging] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  const [stats, setStats] = useState({ words: 0, chars: 0, images: 0 });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const savedRangeRef = useRef<Range | null>(null);
+
+  const updateStats = useCallback(() => {
+    if (!editorRef.current) return;
+    const { plainText, imageCount } = serializeEditorToMarkdown(editorRef.current);
+    const words = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
+    setStats({ words, chars: plainText.length, images: imageCount });
+  }, []);
+
+  // Initialize editor HTML once on mount
+  useEffect(() => {
+    if (!editorRef.current) return;
+    editorRef.current.innerHTML = contentToEditorHtml(note?.content || '');
+    updateStats();
+  }, [note, updateStats]);
+
+  // Track cursor selection inside editor so toolbar/async uploads insert at exact line
+  const saveSelection = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !editorRef.current) return;
+    const range = sel.getRangeAt(0);
+    if (editorRef.current.contains(range.commonAncestorContainer)) {
+      savedRangeRef.current = range.cloneRange();
+    }
+  };
+
+  const insertNodeAtCursor = (node: Node) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+
+    const sel = window.getSelection();
+    let range = savedRangeRef.current;
+    if (!range || !editor.contains(range.commonAncestorContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+    }
+
+    range.deleteContents();
+    range.insertNode(node);
+
+    // Place cursor right after inserted node
+    const afterRange = document.createRange();
+    afterRange.setStartAfter(node);
+    afterRange.collapse(true);
+    sel?.removeAllRanges();
+    sel?.addRange(afterRange);
+    savedRangeRef.current = afterRange.cloneRange();
+    updateStats();
+  };
+
+  const insertInlineImage = (url: string) => {
+    const wrap = document.createElement('span');
+    wrap.className = 'tcc-inline-img-wrap';
+    wrap.contentEditable = 'false';
+    wrap.setAttribute('data-img-url', url);
+
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = 'Chart';
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'tcc-inline-img-del';
+    del.title = 'Remove image';
+    del.textContent = '×';
+
+    wrap.appendChild(img);
+    wrap.appendChild(del);
+
+    const frag = document.createDocumentFragment();
+    frag.appendChild(wrap);
+    frag.appendChild(document.createTextNode(' '));
+    insertNodeAtCursor(frag);
+  };
 
   const handleImageFiles = async (files: FileList | File[]) => {
     const valid = Array.from(files).filter((f) => f.type.startsWith('image/'));
     if (valid.length === 0) return;
 
+    saveSelection();
     setUploadingImg(true);
     setError('');
     try {
-      const uploadedUrls: string[] = [];
       for (const file of valid.slice(0, 6)) {
         const url = await uploadNoteImage(file);
-        uploadedUrls.push(url);
+        insertInlineImage(url);
       }
-      setImages((prev) => [...prev, ...uploadedUrls]);
     } catch {
       setError('Could not process one or more images.');
     } finally {
@@ -431,7 +635,7 @@ function NoteModal({
     }
   };
 
-  // Direct Ctrl+V Clipboard Image Paste
+  // Direct Ctrl+V Clipboard Image Paste right at cursor line
   const handlePaste = async (e: React.ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -448,28 +652,52 @@ function NoteModal({
     if (imageFiles.length > 0) {
       e.preventDefault();
       await handleImageFiles(imageFiles);
+      return;
+    }
+
+    // Plain text paste so external formatting doesn't pollute HUD theme
+    if (e.target === editorRef.current || editorRef.current?.contains(e.target as Node)) {
+      const text = e.clipboardData.getData('text/plain');
+      if (text) {
+        e.preventDefault();
+        insertNodeAtCursor(document.createTextNode(text));
+      }
+    }
+  };
+
+  // Handle clicks inside editor (zoom image or delete image)
+  const handleEditorClick = (e: React.MouseEvent) => {
+    saveSelection();
+    const target = e.target as HTMLElement;
+    if (target.classList.contains('tcc-inline-img-del')) {
+      e.preventDefault();
+      e.stopPropagation();
+      target.closest('.tcc-inline-img-wrap')?.remove();
+      updateStats();
+      return;
+    }
+    if (target.tagName === 'IMG' && target.closest('.tcc-inline-img-wrap')) {
+      const src = (target as HTMLImageElement).src;
+      if (src) onZoomImage(src);
     }
   };
 
   const insertSnippet = (snippet: string) => {
-    const el = textareaRef.current;
-    if (!el) {
-      setContent((c) => `${c}${c ? '\n' : ''}${snippet}`);
-      return;
-    }
-    const start = el.selectionStart ?? content.length;
-    const end = el.selectionEnd ?? content.length;
-    const next = content.slice(0, start) + snippet + content.slice(end);
-    setContent(next);
-    setTimeout(() => {
-      el.focus();
-      el.setSelectionRange(start + snippet.length, start + snippet.length);
-    }, 10);
+    insertNodeAtCursor(document.createTextNode(snippet));
   };
 
   const applyTemplate = (tpl: (typeof NOTE_TEMPLATES)[number]) => {
     if (!title.trim()) setTitle(tpl.title);
-    setContent((prev) => (prev.trim() ? `${prev.trim()}\n\n${tpl.body}` : tpl.body));
+    if (editorRef.current) {
+      const hasContent = editorRef.current.innerText.trim().length > 0;
+      const textToInsert = hasContent ? `\n\n${tpl.body}` : tpl.body;
+      editorRef.current.focus();
+      const range = document.createRange();
+      range.selectNodeContents(editorRef.current);
+      range.collapse(false);
+      savedRangeRef.current = range;
+      insertNodeAtCursor(document.createTextNode(textToInsert));
+    }
     setTags((prev) => Array.from(new Set([...prev, ...tpl.tags])));
   };
 
@@ -482,13 +710,17 @@ function NoteModal({
   };
 
   const handleCopyText = () => {
-    navigator.clipboard.writeText(`${title}\n\n${content}`);
+    if (!editorRef.current) return;
+    const { plainText } = serializeEditorToMarkdown(editorRef.current);
+    navigator.clipboard.writeText(`${title}\n\n${plainText}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
 
   const handleExportMd = () => {
-    const md = `# ${title || 'Untitled Note'}\n\nTags: ${tags.map((t) => `#${t}`).join(' ')}\n\n${content}`;
+    if (!editorRef.current) return;
+    const { markdown } = serializeEditorToMarkdown(editorRef.current);
+    const md = `# ${title || 'Untitled Note'}\n\nTags: ${tags.map((t) => `#${t}`).join(' ')}\n\n${markdown}`;
     const blob = new Blob([md], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -500,18 +732,21 @@ function NoteModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || (!content.trim() && images.length === 0)) {
+    if (!editorRef.current) return;
+    const { markdown, imageCount } = serializeEditorToMarkdown(editorRef.current);
+
+    if (!title.trim() || (!markdown && imageCount === 0)) {
       setError('Title and note content (or at least 1 image) are required.');
       return;
     }
+
     setSaving(true);
     setError('');
     try {
-      const serialized = serializeNoteContent(content || 'Chart Screenshot Note', images);
       await onSave({
         id: note?.id,
         title: title.trim(),
-        content: serialized,
+        content: markdown,
         color,
         pinned,
         tags,
@@ -524,20 +759,18 @@ function NoteModal({
     }
   };
 
-  const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md"
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 18 }}
+        initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 18 }}
+        exit={{ opacity: 0, scale: 0.96, y: 16 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         onClick={(e) => e.stopPropagation()}
         onPaste={handlePaste}
@@ -551,28 +784,31 @@ function NoteModal({
           setIsDragging(false);
           if (e.dataTransfer.files?.length) handleImageFiles(e.dataTransfer.files);
         }}
-        className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-5 sm:p-6 relative"
+        className="w-[96vw] max-w-5xl h-[90vh] flex flex-col rounded-2xl p-4 sm:p-6 relative overflow-hidden"
         style={{
           background: 'var(--surface-solid)',
           border: `1px solid ${isDragging ? 'var(--cyber-cyan)' : 'var(--cyber-border)'}`,
-          boxShadow: '0 24px 60px rgba(0,0,0,0.7), 0 0 30px var(--cyber-cyan-dim)',
+          boxShadow: '0 24px 70px rgba(0,0,0,0.75), 0 0 36px var(--cyber-cyan-dim)',
         }}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between gap-3 mb-4 pb-3" style={{ borderBottom: '1px solid var(--border)' }}>
+        <div
+          className="flex items-center justify-between gap-3 pb-3 mb-3 shrink-0"
+          style={{ borderBottom: '1px solid var(--border)' }}
+        >
           <div className="flex items-center gap-2.5">
             <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center"
+              className="w-9 h-9 rounded-lg flex items-center justify-center"
               style={{ background: 'var(--cyber-cyan-dim)', color: 'var(--cyber-cyan)' }}
             >
-              <FileText size={16} />
+              <FileText size={17} />
             </div>
             <div>
-              <h2 className="text-sm font-black tracking-wide uppercase gradient-text-cyber">
-                {note ? 'EDIT INTEL NOTE' : 'NEW INTEL NOTE'}
+              <h2 className="text-sm sm:text-base font-black tracking-wide uppercase gradient-text-cyber">
+                {note ? 'EDIT INTEL DOCUMENT' : 'NEW INTEL DOCUMENT'}
               </h2>
               <p className="text-[10px] font-mono" style={{ color: 'var(--fg-3)' }}>
-                TIP: PRESS CTRL+V ANYWHERE TO PASTE CHART SCREENSHOTS
+                PASTE (CTRL+V) CHARTS DIRECTLY ON ANY LINE · CLICK IMAGE TO ZOOM
               </p>
             </div>
           </div>
@@ -585,7 +821,7 @@ function NoteModal({
               style={{ background: 'var(--surface-2)', color: copied ? 'var(--profit)' : 'var(--fg-2)' }}
               title="Copy note text"
             >
-              {copied ? <Check size={14} /> : <Copy size={14} />}
+              {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>
             <button
               type="button"
@@ -594,7 +830,7 @@ function NoteModal({
               style={{ background: 'var(--surface-2)', color: 'var(--fg-2)' }}
               title="Export as Markdown (.md)"
             >
-              <Download size={14} />
+              <Download size={15} />
             </button>
             <button
               type="button"
@@ -606,7 +842,7 @@ function NoteModal({
               }}
               title={pinned ? 'Unpin' : 'Pin to top'}
             >
-              {pinned ? <PinOff size={14} /> : <Pin size={14} />}
+              {pinned ? <PinOff size={15} /> : <Pin size={15} />}
             </button>
             <button
               type="button"
@@ -614,59 +850,56 @@ function NoteModal({
               className="p-2 rounded-lg transition-colors cursor-pointer"
               style={{ background: 'var(--surface-2)', color: 'var(--fg-3)' }}
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 gap-3">
           {error && (
             <div
-              className="p-3 rounded-xl text-xs font-mono"
+              className="p-2.5 rounded-xl text-xs font-mono shrink-0"
               style={{ background: 'var(--loss-dim)', color: 'var(--loss)', border: '1px solid rgba(255,59,92,0.3)' }}
             >
               {error}
             </div>
           )}
 
-          {/* Templates Bar */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-mono uppercase tracking-wider mr-1" style={{ color: 'var(--fg-3)' }}>
-              TEMPLATES:
-            </span>
-            {NOTE_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.label}
-                type="button"
-                onClick={() => applyTemplate(tpl)}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition-all cursor-pointer"
-                style={{
-                  background: 'var(--surface-2)',
-                  color: 'var(--cyber-cyan)',
-                  border: '1px solid var(--cyber-border)',
-                }}
-              >
-                + {tpl.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Title */}
-          <div>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Note title (e.g. XAU/USD London Sweep Setup)"
-              className="form-input font-bold text-base"
-              required
-              autoFocus
-            />
+          {/* Title + Templates */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 shrink-0">
+            <div className="lg:col-span-7">
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Document title (e.g. XAU/USD London Sweep Setup)"
+                className="form-input font-bold text-base"
+                required
+                autoFocus
+              />
+            </div>
+            <div className="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-1.5">
+              {NOTE_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.label}
+                  type="button"
+                  onClick={() => applyTemplate(tpl)}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold transition-all cursor-pointer"
+                  style={{
+                    background: 'var(--surface-2)',
+                    color: 'var(--cyber-cyan)',
+                    border: '1px solid var(--cyber-border)',
+                  }}
+                >
+                  + {tpl.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Quick-Insert Toolbar */}
           <div
-            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl"
+            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl shrink-0"
             style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}
           >
             <div className="flex flex-wrap items-center gap-1.5">
@@ -684,8 +917,9 @@ function NoteModal({
                 <button
                   key={btn.label}
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => insertSnippet(btn.val)}
-                  className="px-2 py-1 rounded-md text-[10px] font-mono font-bold transition-colors cursor-pointer hover:opacity-80"
+                  className="px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-colors cursor-pointer hover:opacity-80"
                   style={{ background: 'var(--surface-solid)', color: 'var(--fg-2)', border: '1px solid var(--border)' }}
                 >
                   {btn.label}
@@ -693,99 +927,77 @@ function NoteModal({
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingImg}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer"
-              style={{
-                background: 'var(--cyber-cyan-dim)',
-                color: 'var(--cyber-cyan)',
-                border: '1px solid rgba(0, 240, 255, 0.35)',
-              }}
-            >
-              {uploadingImg ? <Loader2 size={12} className="animate-spin" /> : <ImagePlus size={12} />}
-              Add Image
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => e.target.files && handleImageFiles(e.target.files)}
-            />
-          </div>
-
-          {/* Content Textarea */}
-          <div className="relative">
-            <textarea
-              ref={textareaRef}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              rows={6}
-              placeholder="Write your trading analysis, backtest notes, or press Ctrl+V to paste a chart screenshot..."
-              className="form-input resize-y min-h-[150px] leading-relaxed text-sm"
-            />
-            <div className="flex items-center justify-between mt-1.5 text-[10px] font-mono" style={{ color: 'var(--fg-3)' }}>
-              <span className="flex items-center gap-1">
-                <ClipboardPaste size={11} style={{ color: 'var(--cyber-cyan)' }} />
-                Paste (Ctrl+V) or drop images anywhere in this window
-              </span>
-              <span>{wordCount} words · {content.length} chars</span>
-            </div>
-          </div>
-
-          {/* Compact Image Strip (Controlled Size) */}
-          {(images.length > 0 || uploadingImg) && (
-            <div
-              className="p-3 rounded-xl"
-              style={{ background: 'var(--surface-2)', border: '1px solid var(--cyber-border)' }}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider" style={{ color: 'var(--cyber-cyan)' }}>
-                  ATTACHED CHARTS ({images.length}) — CLICK TO ZOOM
+            <div className="flex items-center gap-2">
+              {uploadingImg && (
+                <span className="text-[11px] font-mono flex items-center gap-1" style={{ color: 'var(--cyber-cyan)' }}>
+                  <Loader2 size={12} className="animate-spin" /> Inserting...
                 </span>
-                {uploadingImg && (
-                  <span className="text-[10px] font-mono flex items-center gap-1" style={{ color: 'var(--cyber-cyan)' }}>
-                    <Loader2 size={11} className="animate-spin" /> Processing image...
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2.5">
-                {images.map((url, idx) => (
-                  <div
-                    key={idx}
-                    className="relative w-24 h-18 rounded-xl overflow-hidden group border shrink-0"
-                    style={{ borderColor: 'var(--cyber-border)', background: '#05070D' }}
-                  >
-                    <img
-                      src={url}
-                      alt={`Chart ${idx + 1}`}
-                      onClick={() => onZoomImage(url)}
-                      className="w-full h-full object-cover cursor-pointer transition-transform group-hover:scale-105"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
-                      className="absolute top-1 right-1 w-5 h-5 rounded-full flex items-center justify-center bg-black/75 text-white opacity-90 hover:bg-red-600 transition-colors cursor-pointer"
-                      title="Remove image"
-                    >
-                      <X size={11} />
-                    </button>
-                  </div>
-                ))}
-              </div>
+              )}
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  saveSelection();
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingImg}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer"
+                style={{
+                  background: 'var(--cyber-cyan-dim)',
+                  color: 'var(--cyber-cyan)',
+                  border: '1px solid rgba(0, 240, 255, 0.35)',
+                }}
+              >
+                <ImagePlus size={13} />
+                Insert Image at Cursor
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => e.target.files && handleImageFiles(e.target.files)}
+              />
             </div>
-          )}
+          </div>
 
-          {/* Tags + Color Accent */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            <div>
-              <label className="block text-[10px] font-mono font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--fg-3)' }}>
-                Tags
-              </label>
-              <div className="flex gap-1.5">
+          {/* Spacious Inline Rich Editor Area */}
+          <div className="flex-1 min-h-0 flex flex-col">
+            <div
+              ref={editorRef}
+              contentEditable
+              suppressContentEditableWarning
+              onInput={updateStats}
+              onKeyUp={saveSelection}
+              onMouseUp={saveSelection}
+              onClick={handleEditorClick}
+              data-placeholder="Start writing your trading analysis... Put your cursor on any line and press Ctrl+V to paste a chart image right there!"
+              className="tcc-inline-editor flex-1 overflow-y-auto p-4 sm:p-5 rounded-xl"
+              style={{
+                background: 'var(--surface-2)',
+                border: '1px solid var(--cyber-border)',
+              }}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 text-[10px] font-mono shrink-0" style={{ color: 'var(--fg-3)' }}>
+              <span className="flex items-center gap-1.5">
+                <ClipboardPaste size={11} style={{ color: 'var(--cyber-cyan)' }} />
+                Images insert inline at your cursor · Hover an image to remove · Click to zoom
+              </span>
+              <span>
+                {stats.words} words · {stats.chars} chars · {stats.images} inline chart{stats.images !== 1 ? 's' : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* Bottom Bar: Tags + HUD Accent + Save */}
+          <div
+            className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 shrink-0"
+            style={{ borderTop: '1px solid var(--border)' }}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Tags */}
+              <div className="flex items-center gap-1.5">
                 <input
                   type="text"
                   value={tagInput}
@@ -796,20 +1008,21 @@ function NoteModal({
                       addTag();
                     }
                   }}
-                  placeholder="Add tag + Enter"
-                  className="form-input text-xs !py-1.5"
+                  placeholder="Add tag..."
+                  className="form-input text-xs !py-1.5 !w-36"
                 />
                 <button
                   type="button"
                   onClick={addTag}
-                  className="px-3 rounded-xl text-xs font-mono font-bold cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold cursor-pointer"
                   style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--cyber-cyan)' }}
                 >
-                  Add
+                  +Tag
                 </button>
               </div>
+
               {tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-2">
+                <div className="flex flex-wrap gap-1">
                   {tags.map((t) => (
                     <span
                       key={t}
@@ -828,42 +1041,37 @@ function NoteModal({
                   ))}
                 </div>
               )}
-            </div>
 
-            <div>
-              <label className="block text-[10px] font-mono font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--fg-3)' }}>
-                HUD Accent
-              </label>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              {/* Color Dots */}
+              <div className="flex items-center gap-1.5 pl-1">
                 {NOTE_COLORS.map((c) => (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => setColor(c.id)}
                     title={c.label}
-                    className="w-7 h-7 rounded-lg flex items-center justify-center transition-transform cursor-pointer"
+                    className="w-6 h-6 rounded-md flex items-center justify-center transition-transform cursor-pointer"
                     style={{
                       background: c.glow,
                       border: `2px solid ${color === c.id ? c.dot : 'transparent'}`,
                       transform: color === c.id ? 'scale(1.1)' : 'scale(1)',
                     }}
                   >
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: c.dot }} />
+                    <span className="w-2 h-2 rounded-full" style={{ background: c.dot }} />
                   </button>
                 ))}
               </div>
             </div>
-          </div>
 
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
-            <button type="button" onClick={onClose} className="btn-secondary text-xs">
-              Cancel
-            </button>
-            <button type="submit" disabled={saving || uploadingImg} className="btn-cyber">
-              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              <span>{saving ? 'SAVING...' : note ? 'UPDATE NOTE' : 'SAVE NOTE'}</span>
-            </button>
+            <div className="flex items-center justify-end gap-2.5">
+              <button type="button" onClick={onClose} className="btn-secondary text-xs">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving || uploadingImg} className="btn-cyber">
+                {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                <span>{saving ? 'SAVING...' : note ? 'UPDATE NOTE' : 'SAVE NOTE'}</span>
+              </button>
+            </div>
           </div>
         </form>
       </motion.div>
@@ -1010,7 +1218,6 @@ export default function NotesPage() {
     await fetchNotes();
   };
 
-  // Extract unique tags for quick filter pills
   const allTags = useMemo(() => {
     const set = new Set<string>();
     notes.forEach((n) => n.tags?.forEach((t) => set.add(t)));
@@ -1021,7 +1228,7 @@ export default function NotesPage() {
     return notes.filter((n) => {
       if (activeFilter === 'ALL') return true;
       if (activeFilter === 'PINNED') return n.pinned;
-      if (activeFilter === 'WITH_IMAGES') return parseNoteContent(n.content).images.length > 0;
+      if (activeFilter === 'WITH_IMAGES') return parseNoteSummary(n.content).images.length > 0;
       return n.tags?.includes(activeFilter);
     });
   }, [notes, activeFilter]);
@@ -1029,7 +1236,7 @@ export default function NotesPage() {
   const pinnedNotes = filteredNotes.filter((n) => n.pinned);
   const regularNotes = filteredNotes.filter((n) => !n.pinned);
   const withImagesCount = useMemo(
-    () => notes.filter((n) => parseNoteContent(n.content).images.length > 0).length,
+    () => notes.filter((n) => parseNoteSummary(n.content).images.length > 0).length,
     [notes]
   );
 
@@ -1158,7 +1365,7 @@ export default function NotesPage() {
               {search || activeFilter !== 'ALL' ? 'No matching notes found' : 'No notes yet'}
             </p>
             <p className="text-xs font-mono" style={{ color: 'var(--fg-3)' }}>
-              Create your first note — you can paste chart screenshots directly with Ctrl+V!
+              Create your first note — paste chart screenshots directly on any line with Ctrl+V!
             </p>
             <button onClick={() => setEditNote('new')} className="btn-cyber mt-2" id="empty-add-note-btn">
               <Plus size={14} /> Create Note

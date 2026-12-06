@@ -740,3 +740,77 @@ body {
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--cyber-border), transparent);
 }
+
+/* ─── Notes Inline Rich Editor ─────────────────────────────────────────────── */
+.tcc-inline-editor {
+  outline: none;
+  color: var(--fg);
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tcc-inline-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--fg-3);
+  pointer-events: none;
+}
+
+.tcc-inline-img-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0.65rem 0.5rem 0.65rem 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--cyber-border);
+  background: #05070D;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  max-width: 320px;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.tcc-inline-img-wrap img {
+  display: block;
+  max-width: 320px;
+  max-height: 185px;
+  width: auto;
+  height: auto;
+  object-fit: cover;
+  cursor: zoom-in;
+  transition: transform 0.2s ease;
+}
+
+.tcc-inline-img-wrap:hover img {
+  transform: scale(1.02);
+}
+
+.tcc-inline-img-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: rgba(5, 7, 13, 0.82);
+  color: #fff;
+  border: 1px solid rgba(255, 59, 92, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.tcc-inline-img-wrap:hover .tcc-inline-img-del {
+  opacity: 1;
+}
+
+.tcc-inline-img-del:hover {
+  background: #FF3B5C;
+}
