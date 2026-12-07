@@ -30,6 +30,8 @@ import {
   Layers,
   Loader2,
   ClipboardPaste,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import PageTransition from '@/components/ui/PageTransition';
 
@@ -563,6 +565,33 @@ function NoteModal({
   const editorRef = useRef<HTMLDivElement>(null);
   const savedRangeRef = useRef<Range | null>(null);
 
+  // Undo / Redo history stack for text + inline images
+  const historyRef = useRef<string[]>([]);
+  const historyIdxRef = useRef<number>(-1);
+  const inputTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+
+  const syncHistoryFlags = useCallback(() => {
+    setCanUndo(historyIdxRef.current > 0);
+    setCanRedo(historyIdxRef.current >= 0 && historyIdxRef.current < historyRef.current.length - 1);
+  }, []);
+
+  const pushHistory = useCallback(() => {
+    if (!editorRef.current) return;
+    const html = editorRef.current.innerHTML;
+    const stack = historyRef.current;
+    const idx = historyIdxRef.current;
+    if (idx >= 0 && stack[idx] === html) return;
+
+    const next = stack.slice(0, idx + 1);
+    next.push(html);
+    if (next.length > 80) next.shift();
+    historyRef.current = next;
+    historyIdxRef.current = next.length - 1;
+    syncHistoryFlags();
+  }, [syncHistoryFlags]);
+
   const updateStats = useCallback(() => {
     if (!editorRef.current) return;
     const { plainText, imageCount } = serializeEditorToMarkdown(editorRef.current);
@@ -570,12 +599,56 @@ function NoteModal({
     setStats({ words, chars: plainText.length, images: imageCount });
   }, []);
 
+  const handleUndo = useCallback(() => {
+    if (!editorRef.current || historyIdxRef.current <= 0) return;
+    if (inputTimerRef.current) {
+      clearTimeout(inputTimerRef.current);
+      inputTimerRef.current = null;
+    }
+    historyIdxRef.current -= 1;
+    editorRef.current.innerHTML = historyRef.current[historyIdxRef.current] ?? '';
+    editorRef.current.focus();
+    const range = document.createRange();
+    range.selectNodeContents(editorRef.current);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    savedRangeRef.current = range.cloneRange();
+    updateStats();
+    syncHistoryFlags();
+  }, [syncHistoryFlags, updateStats]);
+
+  const handleRedo = useCallback(() => {
+    if (!editorRef.current || historyIdxRef.current >= historyRef.current.length - 1) return;
+    if (inputTimerRef.current) {
+      clearTimeout(inputTimerRef.current);
+      inputTimerRef.current = null;
+    }
+    historyIdxRef.current += 1;
+    editorRef.current.innerHTML = historyRef.current[historyIdxRef.current] ?? '';
+    editorRef.current.focus();
+    const range = document.createRange();
+    range.selectNodeContents(editorRef.current);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    savedRangeRef.current = range.cloneRange();
+    updateStats();
+    syncHistoryFlags();
+  }, [syncHistoryFlags, updateStats]);
+
   // Initialize editor HTML once on mount
   useEffect(() => {
     if (!editorRef.current) return;
-    editorRef.current.innerHTML = contentToEditorHtml(note?.content || '');
+    const initialHtml = contentToEditorHtml(note?.content || '');
+    editorRef.current.innerHTML = initialHtml;
+    historyRef.current = [initialHtml];
+    historyIdxRef.current = 0;
+    syncHistoryFlags();
     updateStats();
-  }, [note, updateStats]);
+  }, [note, syncHistoryFlags, updateStats]);
 
   // Track cursor selection inside editor so toolbar/async uploads insert at exact line
   const saveSelection = () => {
@@ -600,17 +673,23 @@ function NoteModal({
       range.collapse(false);
     }
 
+    // Capture anchor BEFORE insertNode because DocumentFragment empties itself on insertNode
+    const anchor = node instanceof DocumentFragment ? node.lastChild : node;
+
     range.deleteContents();
     range.insertNode(node);
 
     // Place cursor right after inserted node
-    const afterRange = document.createRange();
-    afterRange.setStartAfter(node);
-    afterRange.collapse(true);
-    sel?.removeAllRanges();
-    sel?.addRange(afterRange);
-    savedRangeRef.current = afterRange.cloneRange();
+    if (anchor && editor.contains(anchor)) {
+      const afterRange = document.createRange();
+      afterRange.setStartAfter(anchor);
+      afterRange.collapse(true);
+      sel?.removeAllRanges();
+      sel?.addRange(afterRange);
+      savedRangeRef.current = afterRange.cloneRange();
+    }
     updateStats();
+    pushHistory();
   };
 
   const insertInlineImage = (url: string) => {
@@ -715,6 +794,30 @@ function NoteModal({
     }
   };
 
+  const handleEditorInput = () => {
+    updateStats();
+    if (inputTimerRef.current) clearTimeout(inputTimerRef.current);
+    inputTimerRef.current = setTimeout(() => {
+      pushHistory();
+    }, 350);
+  };
+
+  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+    }
+  };
+
   // Handle clicks inside editor (zoom image or delete image)
   const handleEditorClick = (e: React.MouseEvent) => {
     saveSelection();
@@ -724,6 +827,7 @@ function NoteModal({
       e.stopPropagation();
       target.closest('.tcc-inline-img-wrap')?.remove();
       updateStats();
+      pushHistory();
       return;
     }
     if (target.tagName === 'IMG' && target.closest('.tcc-inline-img-wrap')) {
@@ -977,12 +1081,34 @@ function NoteModal({
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               {uploadingImg && (
                 <span className="text-[11px] font-mono flex items-center gap-1" style={{ color: 'var(--cyber-cyan)' }}>
                   <Loader2 size={12} className="animate-spin" /> Inserting...
                 </span>
               )}
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleUndo}
+                disabled={!canUndo}
+                title="Undo (Ctrl+Z)"
+                className="p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                style={{ background: 'var(--surface-solid)', color: 'var(--fg-2)', border: '1px solid var(--border)' }}
+              >
+                <Undo2 size={13} />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleRedo}
+                disabled={!canRedo}
+                title="Redo (Ctrl+Y)"
+                className="p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                style={{ background: 'var(--surface-solid)', color: 'var(--fg-2)', border: '1px solid var(--border)' }}
+              >
+                <Redo2 size={13} />
+              </button>
               <button
                 type="button"
                 onMouseDown={(e) => {
@@ -1007,7 +1133,12 @@ function NoteModal({
                 accept="image/*"
                 multiple
                 className="hidden"
-                onChange={(e) => e.target.files && handleImageFiles(e.target.files)}
+                onChange={(e) => {
+                  if (e.target.files) {
+                    handleImageFiles(e.target.files);
+                    e.target.value = '';
+                  }
+                }}
               />
             </div>
           </div>
@@ -1018,7 +1149,8 @@ function NoteModal({
               ref={editorRef}
               contentEditable
               suppressContentEditableWarning
-              onInput={updateStats}
+              onInput={handleEditorInput}
+              onKeyDown={handleEditorKeyDown}
               onKeyUp={saveSelection}
               onMouseUp={saveSelection}
               onClick={handleEditorClick}
