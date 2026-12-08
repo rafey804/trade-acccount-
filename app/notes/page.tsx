@@ -560,6 +560,11 @@ function NoteModal({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [stats, setStats] = useState({ words: 0, chars: 0, images: 0 });
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+
+  const draftKey = `tcc_note_draft_${note?.id || 'new'}`;
+  const initialContentRef = useRef<string>(note?.content || '');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -597,7 +602,16 @@ function NoteModal({
     const { plainText, imageCount } = serializeEditorToMarkdown(editorRef.current);
     const words = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
     setStats({ words, chars: plainText.length, images: imageCount });
-  }, []);
+
+    const { markdown } = serializeEditorToMarkdown(editorRef.current);
+    const dirty = markdown !== initialContentRef.current.trim();
+    if (dirty) setIsDirty(true);
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({ title, markdown, color, pinned, tags, ts: Date.now() }));
+    } catch {
+      /* ignore quota */
+    }
+  }, [color, draftKey, pinned, tags, title]);
 
   const handleUndo = useCallback(() => {
     if (!editorRef.current || historyIdxRef.current <= 0) return;
@@ -884,8 +898,30 @@ function NoteModal({
     URL.revokeObjectURL(url);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAttemptClose = () => {
+    const currentMd = editorRef.current ? serializeEditorToMarkdown(editorRef.current).markdown : '';
+    const hasUnsaved =
+      isDirty ||
+      title !== (note?.title || '') ||
+      currentMd !== (note?.content || '').trim() ||
+      color !== (note?.color || 'default') ||
+      pinned !== (note?.pinned || false) ||
+      JSON.stringify(tags) !== JSON.stringify(note?.tags || []);
+
+    if (hasUnsaved) {
+      setConfirmDiscard(true);
+    } else {
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        /* ignore */
+      }
+      onClose();
+    }
+  };
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!editorRef.current) return;
     const { markdown, imageCount } = serializeEditorToMarkdown(editorRef.current);
 
@@ -905,6 +941,11 @@ function NoteModal({
         pinned,
         tags,
       });
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        /* ignore */
+      }
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save note');
@@ -918,7 +959,6 @@ function NoteModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md"
     >
       <motion.div
@@ -1000,7 +1040,7 @@ function NoteModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleAttemptClose}
               className="p-2 rounded-lg transition-colors cursor-pointer"
               style={{ background: 'var(--surface-2)', color: 'var(--fg-3)' }}
             >
@@ -1008,6 +1048,59 @@ function NoteModal({
             </button>
           </div>
         </div>
+
+        {/* Unsaved Changes Confirmation Banner */}
+        <AnimatePresence>
+          {confirmDiscard && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="mb-3 p-3 rounded-xl flex flex-wrap items-center justify-between gap-3 shrink-0"
+              style={{
+                background: 'var(--gold-dim)',
+                border: '1px solid var(--gold-border)',
+              }}
+            >
+              <span className="text-xs font-mono font-bold" style={{ color: 'var(--gold)' }}>
+                You have unsaved changes. Save before closing?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscard(false)}
+                  className="px-3 py-1 rounded-lg text-xs font-mono font-semibold cursor-pointer"
+                  style={{ background: 'var(--surface-2)', color: 'var(--fg)' }}
+                >
+                  Keep Editing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      localStorage.removeItem(draftKey);
+                    } catch {
+                      /* ignore */
+                    }
+                    onClose();
+                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-mono font-semibold cursor-pointer"
+                  style={{ background: 'var(--loss-dim)', color: 'var(--loss)', border: '1px solid rgba(255,59,92,0.3)' }}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSubmit()}
+                  disabled={saving}
+                  className="btn-cyber !py-1 !px-3 !text-[11px]"
+                >
+                  {saving ? 'Saving...' : 'Save & Close'}
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 gap-3">
           {error && (
@@ -1246,7 +1339,7 @@ function NoteModal({
             </div>
 
             <div className="flex items-center justify-end gap-2.5">
-              <button type="button" onClick={onClose} className="btn-secondary text-xs">
+              <button type="button" onClick={handleAttemptClose} className="btn-secondary text-xs">
                 Cancel
               </button>
               <button type="submit" disabled={saving || uploadingImg} className="btn-cyber">
